@@ -206,8 +206,7 @@ body {
 
 .btn:focus-visible,
 input:focus-visible,
-select:focus-visible,
-.fab-new-btn:focus-visible {
+select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -604,8 +603,7 @@ select:focus-visible,
   line-height: 1.32;
   box-shadow: var(--shadow-paper);
   box-sizing: border-box;
-  overflow-wrap: break-word;
-  word-break: break-word;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
@@ -713,14 +711,6 @@ select:focus-visible,
   text-align: center;
   font-weight: 700;
   margin-top: 5px;
-}
-
-.inv-cut-line {
-  margin-top: 6px;
-  border-top: 1px dashed #000000;
-  text-align: center;
-  font-size: 0.78em;
-  padding-top: 2px;
 }
 
 /* ==========================================================================

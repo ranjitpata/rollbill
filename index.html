@@ -20,8 +20,9 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="RollBill" />
 
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
     <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="stylesheet" href="/styles.css" />
     <style id="dynamic-page-style"></style>
@@ -238,7 +239,7 @@
           </div>
 
           <div class="filter-bar">
-            <input type="search" id="inv-search" class="search-input" placeholder="Search by invoice # or customer..." />
+            <input type="search" id="inv-search" class="search-input" placeholder="Search by invoice # or customer..." aria-label="Search saved invoices" />
           </div>
 
           <div class="table-card">

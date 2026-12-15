@@ -77,30 +77,61 @@
     };
   }
 
+  function isSafeImageDataUrl(src) {
+    return typeof src === 'string' && /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=\s]+$/i.test(src);
+  }
+
   // ------------------------------------------------------------------------
   // IndexedDB Storage
   // ------------------------------------------------------------------------
   const DB = {
     db: null,
+    openPromise: null,
     open() {
       if (this.db) return Promise.resolve(this.db);
-      return new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB_NAME, DB_VERSION);
-        req.onupgradeneeded = (e) => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains('invoices')) {
-            db.createObjectStore('invoices', { keyPath: 'id' });
-          }
-          if (!db.objectStoreNames.contains('settings')) {
-            db.createObjectStore('settings', { keyPath: 'key' });
-          }
-        };
-        req.onsuccess = (e) => {
-          this.db = e.target.result;
-          resolve(this.db);
-        };
-        req.onerror = () => reject(req.error);
+      if (this.openPromise) return this.openPromise;
+      if (typeof indexedDB === 'undefined') {
+        return Promise.reject(new Error('IndexedDB unavailable'));
+      }
+      this.openPromise = new Promise((resolve, reject) => {
+        try {
+          const req = indexedDB.open(DB_NAME, DB_VERSION);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains('invoices')) {
+              db.createObjectStore('invoices', { keyPath: 'id' });
+            }
+            if (!db.objectStoreNames.contains('settings')) {
+              db.createObjectStore('settings', { keyPath: 'key' });
+            }
+          };
+          req.onsuccess = (e) => {
+            const db = e.target.result;
+            db.onclose = () => {
+              this.db = null;
+            };
+            db.onversionchange = () => {
+              db.close();
+              this.db = null;
+            };
+            this.db = db;
+            this.openPromise = null;
+            resolve(db);
+          };
+          req.onerror = () => {
+            this.openPromise = null;
+            reject(req.error);
+          };
+          req.onblocked = () => {
+            this.openPromise = null;
+            reject(new Error('IndexedDB blocked'));
+          };
+        } catch (err) {
+          this.openPromise = null;
+          reject(err);
+        }
       });
+      return this.openPromise;
     },
     async tx(storeName, mode, fn) {
       try {
@@ -290,8 +321,8 @@
     const dec = inv.currencyDecimals;
 
     let html = `<div class="inv-header">`;
-    if (inv.business.logoBase64) {
-      html += `<img class="inv-logo-img" src="${inv.business.logoBase64}" alt="Business Logo" />`;
+    if (isSafeImageDataUrl(inv.business.logoBase64)) {
+      html += `<img class="inv-logo-img" src="${escapeHTML(inv.business.logoBase64)}" alt="Business Logo" />`;
     }
     if (inv.business.name) {
       html += `<div class="inv-biz-name">${escapeHTML(inv.business.name)}</div>`;
@@ -345,7 +376,6 @@
     if (inv.note) {
       html += `<div class="inv-note">${escapeHTML(inv.note)}</div>`;
     }
-    html += `<div class="inv-cut-line">&#9986; CUT HERE</div>`;
 
     paper.innerHTML = html;
     requestAnimationFrame(measureAndInjectPageStyle);
@@ -388,6 +418,7 @@
     mCanvas.width = cw;
     mCanvas.height = 100;
     const mCtx = mCanvas.getContext('2d');
+    if (!mCtx) throw new Error('Canvas 2D context unavailable');
 
     function wrapText(ctx, text, maxW, font) {
       ctx.font = font;
@@ -401,7 +432,20 @@
             cur = test;
           } else {
             if (cur) lines.push(cur);
-            cur = w;
+            if (ctx.measureText(w).width <= maxW) {
+              cur = w;
+            } else {
+              let chunk = '';
+              for (const ch of w) {
+                if (ctx.measureText(chunk + ch).width <= maxW) {
+                  chunk += ch;
+                } else {
+                  if (chunk) lines.push(chunk);
+                  chunk = ch;
+                }
+              }
+              cur = chunk;
+            }
           }
         }
         lines.push(cur);
@@ -459,7 +503,8 @@
       };
 
       // Logo + Business
-      if (logoImg) {
+      const hasLogo = logoImg && logoImg.width > 0 && logoImg.height > 0;
+      if (hasLogo) {
         const maxW = contentW * 0.72;
         const maxH = 20 * pxPerMm;
         const s = Math.min(maxW / logoImg.width, maxH / logoImg.height, 1);
@@ -471,7 +516,7 @@
 
       if (inv.business.name) drawText(inv.business.name, fTitle, 'center');
       if (inv.business.phone) drawText(inv.business.phone, fSmall, 'center');
-      if (!logoImg && !inv.business.name && !inv.business.phone) {
+      if (!hasLogo && !inv.business.name && !inv.business.phone) {
         drawText('INVOICE', fTitle, 'center');
       }
 
@@ -519,9 +564,6 @@
         drawText(inv.note, fBold, 'center');
       }
 
-      drawRule(false);
-      drawText('✂ CUT HERE', fSmall, 'center');
-
       return y + padBottom;
     }
 
@@ -530,6 +572,7 @@
     outCanvas.width = cw;
     outCanvas.height = totalH;
     const ctx = outCanvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D context unavailable');
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, cw, totalH);
     paint(ctx, true);
@@ -578,7 +621,7 @@
           }
           const url = URL.createObjectURL(blob);
           triggerDownload(url);
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
         }, 'image/png');
       } else {
         triggerDownload(canvas.toDataURL('image/png'));
@@ -617,9 +660,11 @@
     const inv = state.invoice;
 
     const logoBox = document.getElementById('logo-thumb-box');
-    logoBox.innerHTML = inv.business.logoBase64
-      ? `<img src="${inv.business.logoBase64}" alt="Logo">`
-      : '<span class="muted-text">Logo</span>';
+    if (logoBox) {
+      logoBox.innerHTML = isSafeImageDataUrl(inv.business.logoBase64)
+        ? `<img src="${escapeHTML(inv.business.logoBase64)}" alt="Logo">`
+        : '<span class="muted-text">Logo</span>';
+    }
 
     document.getElementById('biz-name').value = inv.business.name || '';
     document.getElementById('biz-phone').value = inv.business.phone || '';
@@ -852,7 +897,7 @@
     document.getElementById('btn-theme-toggle').addEventListener('click', async () => {
       state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
       applyTheme(state.settings.theme);
-      await DB.put('settings', state.settings);
+      await DB.put('settings', state.settings).catch(() => {});
     });
 
     // Bottom nav bar (New Invoice, Preview, Download Image)
@@ -866,12 +911,18 @@
 
     // Logo upload
     document.getElementById('biz-logo-input').addEventListener('change', (e) => {
-      const input = e.target;
+      const input = e.currentTarget;
+      if (!(input instanceof HTMLInputElement)) return;
       const file = input.files && input.files[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = async () => {
-        state.invoice.business.logoBase64 = String(reader.result);
+        const res = String(reader.result || '');
+        if (!isSafeImageDataUrl(res)) {
+          showToast('Unsupported image format');
+          return;
+        }
+        state.invoice.business.logoBase64 = res;
         await persistBusinessDefaults();
         syncFormFromState();
       };
@@ -889,12 +940,12 @@
     // Business fields (auto-remembered)
     document.getElementById('biz-name').addEventListener('input', (e) => {
       state.invoice.business.name = e.target.value;
-      persistBusinessDefaults();
+      persistBusinessDefaults().catch(() => {});
       renderReceiptPreview();
     });
     document.getElementById('biz-phone').addEventListener('input', (e) => {
       state.invoice.business.phone = e.target.value;
-      persistBusinessDefaults();
+      persistBusinessDefaults().catch(() => {});
       renderReceiptPreview();
     });
 
@@ -915,7 +966,7 @@
       const [sym, dec] = e.target.value.split('|');
       state.invoice.currencySymbol = sym;
       state.invoice.currencyDecimals = Number(dec);
-      persistBusinessDefaults();
+      persistBusinessDefaults().catch(() => {});
       renderItemsEditor();
       renderReceiptPreview();
     });
@@ -923,6 +974,7 @@
     // Items input & delete
     const itemsList = document.getElementById('line-items-list');
     itemsList.addEventListener('input', (e) => {
+      if (!(e.target instanceof HTMLInputElement)) return;
       const idx = Number(e.target.dataset.idx);
       const field = e.target.dataset.field;
       const item = state.invoice.items[idx];
@@ -941,6 +993,7 @@
     });
 
     itemsList.addEventListener('click', (e) => {
+      if (!(e.target instanceof Element)) return;
       const delBtn = e.target.closest('[data-del-idx]');
       if (!delBtn) return;
       const idx = Number(delBtn.dataset.delIdx);
@@ -1006,6 +1059,7 @@
     });
 
     document.getElementById('invoices-table-body').addEventListener('click', async (e) => {
+      if (!(e.target instanceof Element)) return;
       const btn = e.target.closest('[data-inv-act]');
       if (!btn) return;
       const inv = state.invoices.find((x) => x.id === btn.dataset.id);
@@ -1055,7 +1109,14 @@
 
     const paper = document.getElementById('invoice-paper');
     if (paper && typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(() => measureAndInjectPageStyle());
+      let rafId = 0;
+      const ro = new ResizeObserver(() => {
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          measureAndInjectPageStyle();
+        });
+      });
       ro.observe(paper);
     }
     window.addEventListener('resize', applyPreviewZoom);

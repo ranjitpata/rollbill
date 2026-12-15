@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'rollbill-v1.0.7';
+const CACHE_VERSION = 'rollbill-v1.0.10';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
@@ -14,9 +14,7 @@ const PRECACHE_URLS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_VERSION).then((cache) => {
-      return cache.addAll(PRECACHE_URLS);
-    })
+    caches.open(CACHE_VERSION).then((cache) => cache.addAll(PRECACHE_URLS))
   );
 });
 
@@ -48,6 +46,15 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  // Never intercept Vite dev-server internal modules or HMR assets
+  if (
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.startsWith('/src/')
+  ) {
+    return;
+  }
+
   // Cache-first for offline reliability; fall back to network and cache result
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
@@ -63,15 +70,23 @@ self.addEventListener('fetch', (event) => {
             networkResponse.type === 'basic'
           ) {
             const responseClone = networkResponse.clone();
-            caches.open(CACHE_VERSION).then((cache) => {
-              cache.put(request, responseClone);
-            });
+            caches
+              .open(CACHE_VERSION)
+              .then((cache) => cache.put(request, responseClone))
+              .catch(() => {});
           }
           return networkResponse;
         })
         .catch(() => {
           if (request.mode === 'navigate') {
-            return caches.match('/index.html');
+            return caches.match('/index.html').then(
+              (fallback) =>
+                fallback ||
+                new Response('Offline', {
+                  status: 503,
+                  statusText: 'Service Unavailable',
+                })
+            );
           }
           return new Response('Offline', {
             status: 503,
