@@ -578,25 +578,13 @@ select:focus-visible,
 .bottom-action-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 10px;
-  padding: 10px 18px;
+  padding: 10px 20px;
   background: var(--bg-surface);
   border-top: 1px solid var(--border-color);
   flex-shrink: 0;
   z-index: 25;
-}
-
-.bottom-nav-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.btn.is-active {
-  background: var(--bg-subtle);
-  border-color: var(--accent);
-  color: var(--accent);
 }
 
 .mobile-only-btn {
@@ -934,17 +922,21 @@ select:focus-visible,
   }
 
   .bottom-action-bar {
-    padding: 8px 10px;
-    gap: 6px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding: 8px 12px;
   }
 
-  .bottom-nav-group {
-    gap: 6px;
+  .bottom-action-bar.is-invoices-view {
+    grid-template-columns: 1fr;
   }
 
-  .bottom-action-bar .btn-sm {
-    padding: 0 10px;
-    font-size: 12px;
+  .bottom-action-bar .btn {
+    width: 100%;
+    min-height: 40px;
+    padding: 0 8px;
+    font-size: 12.5px;
   }
 }
 

@@ -706,8 +706,10 @@
     document.querySelectorAll('.view-section').forEach((sec) => {
       sec.classList.toggle('active', sec.id === `view-${viewName}`);
     });
+    const bottomBar = document.getElementById('bottom-action-bar');
     const previewBtn = document.getElementById('btn-toggle-preview');
     const dlBtn = document.getElementById('btn-download-image');
+    if (bottomBar) bottomBar.classList.toggle('is-invoices-view', viewName !== 'editor');
     if (previewBtn) previewBtn.classList.toggle('hidden', viewName !== 'editor');
     if (dlBtn) dlBtn.classList.toggle('hidden', viewName !== 'editor');
 

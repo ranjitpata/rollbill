@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'rollbill-v1.0.6';
+const CACHE_VERSION = 'rollbill-v1.0.7';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
