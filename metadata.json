@@ -1,0 +1,6 @@
+{
+  "name": "RollBill — Offline Roll & Receipt Invoice Maker",
+  "description": "Offline-first Progressive Web App for creating and printing continuous roll paper and cut-sheet invoices with thermal-safe monochrome rendering, QR codes, barcodes, and IndexedDB storage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
